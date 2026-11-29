@@ -16,17 +16,20 @@ class UsernameUpdateError extends Error {
 exports.UsernameUpdateError = UsernameUpdateError;
 const updateUserDisplayNameMODEL = async (userId, displayName) => {
     const dbquery = `
-   UPDATE users 
-SET 
-displayname = $2,
-updatedAt = NOW()
-where id = $1;
-`;
+    UPDATE users
+    SET
+      displayname = $2,
+      updatedAt = NOW()
+    WHERE id = $1
+    RETURNING displayname AS "displayName";
+  `;
     const values = [userId, displayName];
     try {
         const result = await db_conn_1.default.query(dbquery, values);
-        console.log("User display name updated successfully:", result.rowCount);
-        return result.rows;
+        if (result.rowCount === 0) {
+            throw new Error("USER_NOT_FOUND");
+        }
+        return result.rows[0];
     }
     catch (err) {
         console.error("Error updating user display name:", err);

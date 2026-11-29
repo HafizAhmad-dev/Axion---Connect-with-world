@@ -100,9 +100,9 @@ export async function getUserByIdModel(id: string) {
 
 export async function getUserPasswordModel(
   id: string
-): Promise<{ password: string } | null> {
+): Promise<{ password: string; sessionVersion: number }> {
   const query = `
-    SELECT password
+    SELECT password, session_version as "sessionVersion"
     FROM users
     WHERE id = $1
   `;

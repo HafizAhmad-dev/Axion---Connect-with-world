@@ -12,7 +12,6 @@ type UpdatedAvatar = {
   avatarFileId: string;
 };
 
-
 type UsernameUpdateResult = {
   id: string;
   username: string;
@@ -33,30 +32,34 @@ export class UsernameUpdateError extends Error {
   }
 }
 
-
 export const updateUserDisplayNameMODEL = async (
   userId: string,
   displayName: string,
-): Promise<any> => {
+): Promise<{ displayName: string }> => {
   const dbquery = `
-   UPDATE users 
-SET 
-displayname = $2,
-updatedAt = NOW()
-where id = $1;
-`;
+    UPDATE users
+    SET
+      displayname = $2,
+      updatedAt = NOW()
+    WHERE id = $1
+    RETURNING displayname AS "displayName";
+  `;
+
   const values = [userId, displayName];
 
   try {
     const result = await pool.query(dbquery, values);
-    console.log("User display name updated successfully:", result.rowCount);
-    return result.rows;
+
+    if (result.rowCount === 0) {
+      throw new Error("USER_NOT_FOUND");
+    }
+
+    return result.rows[0];
   } catch (err) {
     console.error("Error updating user display name:", err);
     throw err;
   }
 };
-
 
 export const updateUsernameMODEL = async (
   userId: string,
@@ -85,10 +88,7 @@ export const updateUsernameMODEL = async (
     const user = userResult.rows[0];
 
     if (!user) {
-      throw new UsernameUpdateError(
-        "USER_NOT_FOUND",
-        "User not found",
-      );
+      throw new UsernameUpdateError("USER_NOT_FOUND", "User not found");
     }
 
     const currentUsername = user.username.toLowerCase();
@@ -180,7 +180,7 @@ export const updateUsernameMODEL = async (
 
     // Update the user's current username.
     const updatedResult = await client.query<UsernameUpdateResult>(
-  `
+      `
     UPDATE users
     SET
       previous_username = username,
@@ -196,8 +196,8 @@ export const updateUsernameMODEL = async (
       previous_username_expires_at AS "previousUsernameExpiresAt",
       username_changed_at AS "usernameChangedAt"
   `,
-  [normalizedUsername, userId],
-);
+      [normalizedUsername, userId],
+    );
 
     await client.query("COMMIT");
 
@@ -225,7 +225,6 @@ export const updateUsernameMODEL = async (
   }
 };
 
-
 export const updateUserPasswordMODEL = async (
   userId: string,
   hashedPassword: string,
@@ -250,7 +249,6 @@ export const updateUserPasswordMODEL = async (
     throw err;
   }
 };
-
 
 export const updateAvatarModel = async ({
   userId,

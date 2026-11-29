@@ -69,6 +69,11 @@
     /* Firefox */
   }
 }
+@layer components {
+  .profile-input {
+    @apply w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20;
+  }
+}
 
 .placeholder-center:empty:before {
   content: attr(data-placeholder);

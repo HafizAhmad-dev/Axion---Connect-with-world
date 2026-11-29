@@ -16,12 +16,13 @@ const JWT_SECRET = process.env.JWT_SECRET;
 export const registerUser = async (req: Request, res: Response) => {
   if (handleValidation(req, res)) return;
 
-  const { email, username, password } = req.body;
+  const { email,displayName, username, password } = req.body;
 
-  const hash = await bcrypt.hash(password, saltRounds);
-
+  
   try {
-    const newUser = await createUser(username, email, hash);
+    const hash = await bcrypt.hash(password, saltRounds);
+    const newUser = await createUser(username,displayName, email, hash);
+    
 
     const token = signToken({ userId: newUser.id, sessionVersion: 1 });
 

@@ -6,6 +6,7 @@ import { setError } from "../Store/Slices/Errors.slice";
 import type { AxiosResponse } from "axios";
 const API_URL = import.meta.env.VITE_API_URL;
 
+
 if (!API_URL) {
   store.dispatch(
     setError({

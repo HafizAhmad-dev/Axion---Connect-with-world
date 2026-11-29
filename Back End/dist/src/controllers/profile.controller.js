@@ -8,6 +8,7 @@ const userDataUpdate_model_1 = require("../../database/models/userDataUpdate.mod
 const profile_model_1 = require("../../database/models/profile.model");
 const users_model_1 = require("../../database/models/users.model");
 const bcrypt_1 = __importDefault(require("bcrypt"));
+const jwtToken_hook_1 = require("../utils/jwtToken.hook");
 const multer = 'multer';
 const saltRounds = Number(process.env.SALT_ROUNDS) || 10;
 // controller for getting user profile
@@ -52,10 +53,10 @@ const updateDisplayName = async (req, res) => {
         });
     }
     const newDisplayName = displayName.trim();
-    if (newDisplayName.length > 10) {
+    if (newDisplayName.length > 15) {
         return res.status(400).json({
             success: false,
-            message: "Display name must be 10 characters or less",
+            message: "Display name must be 15 characters or less",
         });
     }
     try {
@@ -63,7 +64,9 @@ const updateDisplayName = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: "Display name updated successfully",
-            user: updatedUser,
+            user: {
+                displayName: updatedUser.displayName,
+            },
         });
     }
     catch (error) {
@@ -155,7 +158,7 @@ exports.updateUsername = updateUsername;
 //controller for updating user password
 const updatePassword = async (req, res) => {
     const userId = req.user?.id;
-    const { currentPassword, newPassword, confirmPassword } = (req.body ??
+    const { currentPassword, newPassword } = (req.body ??
         {});
     if (!userId) {
         return res.status(401).json({
@@ -165,13 +168,11 @@ const updatePassword = async (req, res) => {
     }
     const trimmedCurrentPassword = currentPassword?.trim();
     const trimmedNewPassword = newPassword?.trim();
-    const trimmedConfirmPassword = confirmPassword?.trim();
     if (!trimmedCurrentPassword ||
-        !trimmedNewPassword ||
-        !trimmedConfirmPassword) {
+        !trimmedNewPassword) {
         return res.status(400).json({
             success: false,
-            message: "Current password, new password, and confirm password are required",
+            message: "Current password and new password are required",
         });
     }
     if (trimmedCurrentPassword === trimmedNewPassword) {
@@ -186,32 +187,30 @@ const updatePassword = async (req, res) => {
             message: "New password must be at least 8 characters long",
         });
     }
-    if (trimmedNewPassword !== trimmedConfirmPassword) {
-        return res.status(400).json({
-            success: false,
-            message: "New password and confirm password do not match",
-        });
-    }
     try {
-        const password = await (0, users_model_1.getUserPasswordModel)(userId);
+        const { password, sessionVersion } = await (0, users_model_1.getUserPasswordModel)(userId);
         if (!password) {
             return res.status(404).json({
                 success: false,
                 message: "User not found",
             });
         }
-        const isCorrectPass = await bcrypt_1.default.compare(trimmedCurrentPassword, password.password);
+        const isCorrectPass = await bcrypt_1.default.compare(trimmedCurrentPassword, password);
         if (!isCorrectPass) {
-            return res.status(401).json({
+            return res.status(400).json({
                 success: false,
                 message: "Current password is incorrect",
             });
         }
         const hashedNewPassword = await bcrypt_1.default.hash(trimmedNewPassword, saltRounds);
         await (0, userDataUpdate_model_1.updateUserPasswordMODEL)(userId, hashedNewPassword);
+        //GENERRATE NEW TOKEN WITH UPDATED SESSION VERSION
+        const token = (0, jwtToken_hook_1.signToken)({ userId, sessionVersion: sessionVersion + 1 });
+        console.log('token', token);
         return res.status(200).json({
             success: true,
             message: "Password changed successfully",
+            token
         });
     }
     catch (error) {

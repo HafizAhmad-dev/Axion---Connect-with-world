@@ -8,16 +8,49 @@ exports.SigninModule = SigninModule;
 exports.verifyUserMODULE = verifyUserMODULE;
 const db_conn_1 = __importDefault(require("../db.conn"));
 //registration module
-async function createUser(username, email, password, displayName = username) {
-    const query = "INSERT INTO users (username, displayName, email, password) VALUES ($1, $2, $3, $4) RETURNING id, username,displayName, email, createdAt";
-    const values = [username, displayName, email, password];
+async function createUser(username, displayName = username, email, password) {
+    const client = await db_conn_1.default.connect();
     try {
-        const result = await db_conn_1.default.query(query, values);
-        return result.rows[0];
+        await client.query("BEGIN");
+        // 1. Create user
+        const userQuery = `
+      INSERT INTO users (username, displayName, email, password)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id, username, displayName, email, createdAt;
+    `;
+        const userResult = await client.query(userQuery, [
+            username,
+            displayName,
+            email,
+            password,
+        ]);
+        const newUser = userResult.rows[0];
+        // 2. Create initial username claim
+        const claimQuery = `
+      INSERT INTO username_claims (
+        username,
+        user_id,
+        claim_type,
+        expires_at
+      )
+      VALUES ($1, $2, $3, NULL);
+    `;
+        await client.query(claimQuery, [
+            username,
+            newUser.id,
+            "current",
+        ]);
+        // 3. Commit both operations
+        await client.query("COMMIT");
+        return newUser;
     }
     catch (error) {
+        await client.query("ROLLBACK");
         console.error("Error creating user:", error);
         throw error;
+    }
+    finally {
+        client.release();
     }
 }
 // =========================   SIGN MODULE =========================

@@ -1,11 +1,12 @@
 import pool from "../db.conn";
 
 //registration module
+
 export async function createUser(
   username: string,
+  displayName: string = username,
   email: string,
   password: string,
-  displayName: string = username,
 ): Promise<{
   id: string;
   username: string;
@@ -13,18 +14,58 @@ export async function createUser(
   email: string;
   createdAt: string;
 }> {
-  const query =
-    "INSERT INTO users (username, displayName, email, password) VALUES ($1, $2, $3, $4) RETURNING id, username,displayName, email, createdAt";
-  const values = [username, displayName, email, password];
+  const client = await pool.connect();
 
   try {
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    await client.query("BEGIN");
+
+    // 1. Create user
+    const userQuery = `
+      INSERT INTO users (username, displayName, email, password)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id, username, displayName, email, createdAt;
+    `;
+
+    const userResult = await client.query(userQuery, [
+      username,
+      displayName,
+      email,
+      password,
+    ]);
+
+    const newUser = userResult.rows[0];
+
+    // 2. Create initial username claim
+    const claimQuery = `
+      INSERT INTO username_claims (
+        username,
+        user_id,
+        claim_type,
+        expires_at
+      )
+      VALUES ($1, $2, $3, NULL);
+    `;
+
+    await client.query(claimQuery, [
+      username,
+      newUser.id,
+      "current",
+    ]);
+
+    // 3. Commit both operations
+    await client.query("COMMIT");
+
+    return newUser;
   } catch (error) {
+    await client.query("ROLLBACK");
+
     console.error("Error creating user:", error);
     throw error;
+  } finally {
+    client.release();
   }
 }
+
 
 // =========================   SIGN MODULE =========================
 export async function SigninModule(identifier: string): Promise<{

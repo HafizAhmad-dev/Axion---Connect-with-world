@@ -92,7 +92,7 @@ async function getUserByIdModel(id) {
 }
 async function getUserPasswordModel(id) {
     const query = `
-    SELECT password
+    SELECT password, session_version as "sessionVersion"
     FROM users
     WHERE id = $1
   `;

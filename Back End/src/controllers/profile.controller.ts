@@ -9,9 +9,11 @@ import {
 import { getUserProfileMODEL } from "../../database/models/profile.model";
 import { getUserPasswordModel } from "../../database/models/users.model";
 import bcrypt from "bcrypt";
+import { signToken } from "../utils/jwtToken.hook";
 const multer = 'multer';
 
 const saltRounds = Number(process.env.SALT_ROUNDS) || 10;
+
 // controller for getting user profile
 export const getUserProfile = async (req: Request, res: Response) => {
   const userId = req.user?.id;
@@ -61,10 +63,10 @@ export const updateDisplayName = async (req: Request, res: Response) => {
 
   const newDisplayName = displayName.trim();
 
-  if (newDisplayName.length > 10) {
+  if (newDisplayName.length > 15) {
     return res.status(400).json({
       success: false,
-      message: "Display name must be 10 characters or less",
+      message: "Display name must be 15 characters or less",
     });
   }
 
@@ -73,11 +75,13 @@ export const updateDisplayName = async (req: Request, res: Response) => {
       userId,
       newDisplayName,
     );
-
+    
     return res.status(200).json({
       success: true,
       message: "Display name updated successfully",
-      user: updatedUser,
+      user: {
+        displayName: updatedUser.displayName,
+      },
     });
   } catch (error) {
     console.error("Update display name error:", error);
@@ -185,12 +189,14 @@ export const updateUsername = async (req: Request, res: Response) => {
 //controller for updating user password
 export const updatePassword = async (req: Request, res: Response) => {
   const userId = req.user?.id;
-  const { currentPassword, newPassword, confirmPassword } = (req.body ??
+  const { currentPassword, newPassword } = (req.body ??
     {}) as {
     currentPassword?: string;
     newPassword?: string;
-    confirmPassword?: string;
+  
   };
+
+
 
   if (!userId) {
     return res.status(401).json({
@@ -201,17 +207,15 @@ export const updatePassword = async (req: Request, res: Response) => {
 
   const trimmedCurrentPassword = currentPassword?.trim();
   const trimmedNewPassword = newPassword?.trim();
-  const trimmedConfirmPassword = confirmPassword?.trim();
 
   if (
     !trimmedCurrentPassword ||
-    !trimmedNewPassword ||
-    !trimmedConfirmPassword
+    !trimmedNewPassword 
   ) {
     return res.status(400).json({
       success: false,
       message:
-        "Current password, new password, and confirm password are required",
+        "Current password and new password are required",
     });
   }
   if(trimmedCurrentPassword === trimmedNewPassword){
@@ -227,14 +231,11 @@ export const updatePassword = async (req: Request, res: Response) => {
     });
   }
 
-  if (trimmedNewPassword !== trimmedConfirmPassword) {
-    return res.status(400).json({
-      success: false,
-      message: "New password and confirm password do not match",
-    });
-  }
+
+  
   try {
-    const password = await getUserPasswordModel(userId);
+
+    const {password, sessionVersion} = await getUserPasswordModel(userId);
 
     if (!password) {
       return res.status(404).json({
@@ -245,11 +246,12 @@ export const updatePassword = async (req: Request, res: Response) => {
 
     const isCorrectPass = await bcrypt.compare(
       trimmedCurrentPassword,
-      password.password,
+      password,
     );
 
     if (!isCorrectPass) {
-      return res.status(401).json({
+   
+      return res.status(400).json({
         success: false,
         message: "Current password is incorrect",
       });
@@ -259,9 +261,15 @@ export const updatePassword = async (req: Request, res: Response) => {
 
     await updateUserPasswordMODEL(userId, hashedNewPassword);
 
+    //GENERRATE NEW TOKEN WITH UPDATED SESSION VERSION
+      const token = signToken({ userId, sessionVersion: sessionVersion + 1 });
+
+    console.log('token',token);
+
     return res.status(200).json({
       success: true,
       message: "Password changed successfully",
+      token
     });
   } catch (error) {
     console.error("Password change failed:", error);

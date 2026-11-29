@@ -1,4 +1,3 @@
-
 import dotenv from "dotenv";
 dotenv.config({ path: "./.env" });
 
@@ -29,7 +28,8 @@ const baseURL = "/api/v1";
 // CORS configuration
 const allowedOrigins = [
   "https://axion-live.netlify.app",
-    "http://localhost:5173",
+  "http://192.168.100.6:5173",
+  "http://localhost:5173",
   process.env.CLIENT_URL,
   process.env.FRONTEND_URL,
 ].filter((origin): origin is string => Boolean(origin));
@@ -51,19 +51,9 @@ const corsOptions: cors.CorsOptions = {
 
   credentials: true,
 
-  methods: [
-    "GET",
-    "POST",
-    "PUT",
-    "PATCH",
-    "DELETE",
-    "OPTIONS",
-  ],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 
-  allowedHeaders: [
-    "Content-Type",
-    "Authorization",
-  ],
+  allowedHeaders: ["Content-Type", "Authorization"],
 
   optionsSuccessStatus: 204,
 };

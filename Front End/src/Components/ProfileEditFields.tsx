@@ -1,15 +1,8 @@
-
 import { useState } from "react";
-import {
-  UserRound,
-  AtSign,
-  Mail,
-  LockKeyhole,
-  Pencil,
-  X,
-} from "lucide-react";
+import { UserRound, AtSign, Mail, LockKeyhole, Pencil, X, CheckCircle2 } from "lucide-react";
 
-
+import useUpdateProfile from "../hooks/useProfileHook";
+import type { ProfileField } from "../Types/ProfileApi.types";
 
 type ProfileData = {
   displayName: string;
@@ -17,182 +10,220 @@ type ProfileData = {
   email: string;
 };
 
-type EditableField = "displayName" | "username" | "email" | "password";
-
-export type UpdatePayload =
-  | {
-      field: "displayName" | "username" | "email";
-      value: string;
-    }
-  | {
-      field: "password";
-      currentPassword: string;
-      newPassword: string;
-    };
+type EditableField = ProfileField | "email";
 
 type Props = {
   data: ProfileData;
-  onSave: (payload: UpdatePayload) => void | Promise<void>;
 };
 
-const ProfileEditFields = ({ data, onSave }: Props) => {
-  const [selectedField, setSelectedField] =
-    useState<EditableField | null>(null);
+const fields = [
+  {
+    name: "displayName",
+    label: "Display Name",
+    icon: UserRound,
+    editable: true,
+  },
+  {
+    name: "username",
+    label: "Username",
+    icon: AtSign,
+    editable: true,
+  },
+  {
+    name: "email",
+    label: "Email Address",
+    icon: Mail,
+    editable: false,
+  },
+  {
+    name: "password",
+    label: "Password",
+    icon: LockKeyhole,
+    editable: true,
+  },
+] as const;
+
+const ProfileEditFields = ({ data }: Props) => {
+  const [selectedField, setSelectedField] = useState<EditableField | null>(
+    null,
+  );
 
   const [value, setValue] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [validationError, setValidationError] = useState("");
 
-  const [error, setError] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
+  const {
+    updateField,
+    isLoading,
+    error,
+    successMessage,
+    clearError,
+    clearSuccess,
+  } = useUpdateProfile();
 
-  const fields = [
-    {
-      name: "displayName" as const,
-      label: "Display Name",
-      value: data.displayName,
-      icon: UserRound,
-    },
-    {
-      name: "username" as const,
-      label: "Username",
-      value: data.username,
-      icon: AtSign,
-    },
-    {
-      name: "email" as const,
-      label: "Email Address",
-      value: data.email,
-      icon: Mail,
-    },
-    {
-      name: "password" as const,
-      label: "Password",
-      value: "••••••••••••",
-      icon: LockKeyhole,
-    },
-  ];
+  const isPasswordField = selectedField === "password";
 
-  const openEditor = (field: EditableField) => {
-    setSelectedField(field);
-    setError("");
+  const selectedLabel = fields.find(
+    (field) => field.name === selectedField,
+  )?.label;
 
-    setValue(field === "password" ? "" : data[field]);
+  const displayError = validationError || error;
 
+  const resetForm = () => {
+    setValue("");
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
+    setValidationError("");
+    clearError();
+  };
+
+  const openEditor = (field: EditableField) => {
+    if (field === "email") return;
+
+    resetForm();
+
+    setSelectedField(field);
+    setValue(field === "password" ? "" : data[field]);
   };
 
   const closeEditor = () => {
-    if (isSaving) return;
+    if (isLoading) return;
 
     setSelectedField(null);
-    setError("");
+    resetForm();
   };
 
-  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+  const validateForm = (): boolean => {
+    if (isPasswordField) {
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        setValidationError("All password fields are required.");
+        return false;
+      }
+
+      if (newPassword !== confirmPassword) {
+        setValidationError("New passwords do not match.");
+        return false;
+      }
+
+      if (newPassword.length < 8) {
+        setValidationError("Password must contain at least 8 characters.");
+        return false;
+      }
+
+      return true;
+    }
+
+    if (!value.trim()) {
+      setValidationError("This field cannot be empty.");
+      return false;
+    }
+
+    if (
+      (selectedField === "displayName" || selectedField === "username") &&
+      value.trim() === data[selectedField]
+    ) {
+      setValidationError("No changes detected.");
+      return false;
+    }
+
+    return true;
+  };
+
+  const saveActions = {
+    displayName: () =>
+      updateField("displayName", {
+        displayName: value.trim(),
+      }),
+
+    username: () =>
+      updateField("username", {
+        username: value.trim(),
+      }),
+
+    password: () =>
+      updateField("password", {
+        currentPassword,
+        newPassword,
+      }),
+  };
+
+  const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!selectedField) return;
 
-    setError("");
+    setValidationError("");
+    clearError();
 
-    if (selectedField === "password") {
-      if (!currentPassword || !newPassword || !confirmPassword) {
-        setError("All password fields are required.");
-        return;
-      }
+    if (!validateForm()) return;
 
-      if (newPassword !== confirmPassword) {
-        setError("New passwords do not match.");
-        return;
-      }
-
-      if (newPassword.length < 8) {
-        setError("Password must contain at least 8 characters.");
-        return;
-      }
-    } else {
-      if (!value.trim()) {
-        setError("This field cannot be empty.");
-        return;
-      }
-
-      if (value.trim() === data[selectedField]) {
-        setError("No changes detected.");
-        return;
-      }
-    }
+    if (selectedField === "email") return;
 
     try {
-      setIsSaving(true);
-
-      if (selectedField === "password") {
-        await onSave({
-          field: "password",
-          currentPassword,
-          newPassword,
-        });
-      } else {
-        await onSave({
-          field: selectedField,
-          value: value.trim(),
-        });
-      }
-
+      await saveActions[selectedField]();
       setSelectedField(null);
+      resetForm();
     } catch {
-      setError("Unable to update. Please try again.");
-    } finally {
-      setIsSaving(false);
+      // The hook already handles and exposes API errors.
     }
   };
 
-  const selectedLabel = fields.find(
-    (field) => field.name === selectedField
-  )?.label;
-
   return (
     <>
+      {successMessage && (
+        <div
+          role="status"
+          className="fixed right-5 top-5 z-100 flex items-center gap-3 rounded-xl border border-green-200 bg-white px-5 py-4 shadow-lg"
+        >
+          <div className="flex size-9 items-center justify-center rounded-full bg-green-100">
+            <CheckCircle2 className="size-5 text-green-600" />
+          </div>
+
+          <div className="flex-1">
+            <p className="font-semibold text-gray-900">Success</p>
+            <p className="text-sm text-gray-600">{successMessage}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={clearSuccess}
+            aria-label="Dismiss notification"
+            className="text-gray-400 hover:text-gray-700"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      )}
       {/* Profile fields */}
-      <div className="rounded-2xl border border-gray-400/50 divide-y divide-gray-200">
+      <div className="divide-y divide-gray-200 rounded-2xl border border-gray-400/50">
+        {fields.map(({ name, label, icon: Icon, editable }) => (
+          <div key={name} className="flex items-center gap-4 p-4">
+            <Icon size={22} className="shrink-0 text-gray-500" />
 
-        {fields.map((field) => {
-          const Icon = field.icon;
+            <div className="min-w-0 flex-1">
+              <label className="mb-1 block text-sm text-gray-500">
+                {label}
+              </label>
 
-          return (
-            <div
-              key={field.name}
-              className="flex items-center gap-4 p-4"
-            >
-              <Icon
-                size={22}
-                className="text-gray-500 shrink-0"
-              />
-
-              <div className="flex-1 min-w-0">
-                <label className="block text-sm text-gray-500 mb-1">
-                  {field.label}
-                </label>
-
-                <p className="font-medium wrap-break">
-                  {field.value}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => openEditor(field.name)}
-                className="flex items-center gap-1.5 text-sm font-semibold text-indigo-500 hover:text-indigo-700 transition"
-              >
-                <Pencil size={15} />
-                {field.name === "password" ? "Change" : "Edit"}
-              </button>
+              <p className="font-medium wrap-break">
+                {name === "password" ? "••••••••••••" : data[name]}
+              </p>
             </div>
-          );
-        })}
+
+            <button
+              type="button"
+              disabled={!editable}
+              onClick={() => openEditor(name)}
+              className="flex items-center gap-1.5 text-sm font-semibold text-indigo-500 transition hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Pencil size={15} />
+              {name === "password" ? "Change" : "Edit"}
+            </button>
+          </div>
+        ))}
       </div>
 
       {/* Edit modal */}
@@ -209,40 +240,35 @@ const ProfileEditFields = ({ data, onSave }: Props) => {
             aria-labelledby="profile-modal-title"
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
           >
-            <div className="flex items-center justify-between mb-6">
+            <div className="mb-6 flex items-center justify-between">
               <h2
                 id="profile-modal-title"
                 className="text-xl font-bold text-gray-900"
               >
-                {selectedField === "password"
-                  ? "Change Password"
-                  : `Edit ${selectedLabel}`}
+                {isPasswordField ? "Change Password" : `Edit ${selectedLabel}`}
               </h2>
 
               <button
                 type="button"
                 onClick={closeEditor}
-                disabled={isSaving}
-                className="text-gray-500 hover:text-gray-900"
+                disabled={isLoading}
                 aria-label="Close modal"
+                className="text-gray-500 hover:text-gray-900"
               >
                 <X size={21} />
               </button>
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
-
-              {selectedField === "password" ? (
+              {isPasswordField ? (
                 <>
                   <input
                     type="password"
                     autoComplete="current-password"
                     placeholder="Current password"
                     value={currentPassword}
-                    onChange={(e) =>
-                      setCurrentPassword(e.target.value)
-                    }
-                    className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-indigo-500"
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="profile-input"
                   />
 
                   <input
@@ -250,10 +276,8 @@ const ProfileEditFields = ({ data, onSave }: Props) => {
                     autoComplete="new-password"
                     placeholder="New password"
                     value={newPassword}
-                    onChange={(e) =>
-                      setNewPassword(e.target.value)
-                    }
-                    className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-indigo-500"
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="profile-input"
                   />
 
                   <input
@@ -261,29 +285,25 @@ const ProfileEditFields = ({ data, onSave }: Props) => {
                     autoComplete="new-password"
                     placeholder="Confirm new password"
                     value={confirmPassword}
-                    onChange={(e) =>
-                      setConfirmPassword(e.target.value)
-                    }
-                    className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-indigo-500"
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="profile-input"
                   />
                 </>
               ) : (
                 <input
-                  type={
-                    selectedField === "email" ? "email" : "text"
-                  }
+                  type="text"
                   autoComplete="off"
                   autoFocus
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                   placeholder={`Enter new ${selectedLabel}`}
-                  className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-indigo-500"
+                  className="profile-input"
                 />
               )}
 
-              {error && (
-                <p className="text-sm text-red-500" role="alert">
-                  {error}
+              {displayError && (
+                <p role="alert" className="text-sm text-red-500">
+                  {displayError}
                 </p>
               )}
 
@@ -291,7 +311,7 @@ const ProfileEditFields = ({ data, onSave }: Props) => {
                 <button
                   type="button"
                   onClick={closeEditor}
-                  disabled={isSaving}
+                  disabled={isLoading}
                   className="rounded-xl border border-gray-300 px-4 py-2.5 hover:bg-gray-100"
                 >
                   Cancel
@@ -299,13 +319,12 @@ const ProfileEditFields = ({ data, onSave }: Props) => {
 
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isLoading}
                   className="rounded-xl bg-indigo-600 px-5 py-2.5 text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  {isSaving ? "Saving..." : "Save Changes"}
+                  {isLoading ? "Saving..." : "Save Changes"}
                 </button>
               </div>
-
             </form>
           </div>
         </div>
