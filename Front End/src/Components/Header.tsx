@@ -9,7 +9,7 @@ const Header = () => {
             <div className="menu">
                 {/* <BsThreeDots size={20}   style={{ transform: 'rotate(90deg)' }} /> */}
                 {InDev && <span className="text-sm text-gray-500 mr-4">Development Mode</span>}
-                <LogoutButton />
+                {InDev && <LogoutButton />}
             </div>
         </header>
     )
